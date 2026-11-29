@@ -26,7 +26,7 @@ namespace libgui {
 
 InfoFrame::InfoFrame(wxWindow* parent, const std::string& header,
                      const std::string& info)
-    : wxFrame(parent, wxID_ANY, info) {
+    : wxFrame(parent, wxID_ANY, header) {
   auto flags = wxSizerFlags().Expand();
   auto vbox = new wxBoxSizer(wxVERTICAL);
   vbox->Add(new wxStaticText(this, wxID_ANY, info), flags.Border());
