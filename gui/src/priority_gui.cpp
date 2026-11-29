@@ -55,7 +55,7 @@
 #define _(s) wxGetTranslation((s)).ToStdString()
 #endif
 
-const char* const kPriorityHelp = R"(
+static const std::string kHelp = _(R"(
 Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do
 eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut
 enim ad minim veniam, quis nostrud exercitation ullamco laboris
@@ -63,7 +63,9 @@ nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor
 in reprehenderit in voluptate velit esse cillum dolore eu fugiat
 nulla pariatur. Excepteur sint occaecat cupidatat non proident,
 sunt in culpa qui officia deserunt mollit anim id est laborum.
-)";
+)");
+
+static const std::string kHelpTitle = _("Priorities help");
 
 class PriorityEntry : public wxTreeItemData {
 public:
@@ -123,8 +125,7 @@ PriorityDlg::PriorityDlg(wxWindow* parent)
 
   btnEntrySizer->Add(btnRefresh, 0, wxALL, 5);
   btnEntrySizer->Add(btnClear, 0, wxALL, 5);
-  wxButton* help_btn =
-      new libgui::HelpButton(this, "Priority help", kPriorityHelp);
+  wxButton* help_btn = new libgui::HelpButton(this, kHelpTitle, kHelp);
   btnEntrySizer->Add(help_btn, 0, wxALL, 5);
 
   wxStdDialogButtonSizer* btnSizer = new wxStdDialogButtonSizer();
