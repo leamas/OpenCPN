@@ -326,28 +326,6 @@ void TimedPopupWin::OnPaint(wxPaintEvent& event) {
   dc.Blit(0, 0, width, height, &mdc, 0, 0);
 }
 
-class InfoFrame : public wxFrame {
-public:
-  explicit InfoFrame(wxWindow* parent, const std::string& header,
-                     const std::string& info)
-      : wxFrame(parent, wxID_ANY, header) {
-    auto flags = wxSizerFlags().Expand();
-    auto vbox = new wxBoxSizer(wxVERTICAL);
-    vbox->Add(new wxStaticText(this, wxID_ANY, info), flags.Border());
-    vbox->Add(new wxStaticLine(this, wxID_ANY), flags);
-    auto button_sizer = new wxStdDialogButtonSizer();
-    auto ok_btn = new wxButton(this, wxID_OK);
-    ok_btn->Bind(wxEVT_COMMAND_BUTTON_CLICKED,
-                 [&](wxCommandEvent&) { Hide(); });
-    button_sizer->SetAffirmativeButton(ok_btn);
-    vbox->Add(button_sizer, flags.Border());
-    button_sizer->Realize();
-    SetSizer(vbox);
-    wxWindow::Layout();
-    Hide();
-  }
-};
-
 InfoButton::InfoButton(wxWindow* parent, bool touch, const std::string& header,
                        const std::string& info)
     : wxButton(parent, wxID_ANY, "", wxDefaultPosition, wxDefaultSize,
