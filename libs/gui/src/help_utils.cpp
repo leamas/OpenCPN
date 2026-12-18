@@ -18,28 +18,54 @@
 #include "libgui/help_utils.h"
 
 #include <wx/frame.h>
+#include <wx/scrolwin.h>
 #include <wx/sizer.h>
 #include <wx/statline.h>
 #include <wx/stattext.h>
 
 namespace libgui {
 
+class InfoScrolledWindow : public wxScrolledWindow {
+public:
+    InfoScrolledWindow(wxWindow* parent, const std::string& info)
+        : wxScrolledWindow(parent, wxID_ANY,
+                           wxDefaultPosition, wxDefaultSize,
+                           wxVSCROLL | wxHSCROLL)
+    {
+        SetScrollRate(10, 10);
+        auto* sizer = new wxBoxSizer(wxVERTICAL);
+
+        auto* text = new wxStaticText(this, wxID_ANY, info);
+        sizer->Add(text, wxSizerFlags().Expand());
+        SetSizer(sizer);
+
+        wxSize size = GetTextExtent(info);
+        size += {2 * GetCharWidth(), 2 * GetCharHeight()};
+        SetInitialSize(size);
+        Layout();
+        FitInside();
+    }
+};
+
 InfoFrame::InfoFrame(wxWindow* parent, const std::string& header,
-                     const std::string& info)
-    : wxFrame(parent, wxID_ANY, header) {
-  auto flags = wxSizerFlags().Expand();
-  auto vbox = new wxBoxSizer(wxVERTICAL);
-  vbox->Add(new wxStaticText(this, wxID_ANY, info), flags.Border());
-  vbox->Add(new wxStaticLine(this, wxID_ANY), flags);
-  auto button_sizer = new wxStdDialogButtonSizer();
-  auto ok_btn = new wxButton(this, wxID_OK);
-  ok_btn->Bind(wxEVT_COMMAND_BUTTON_CLICKED, [&](wxCommandEvent&) { Hide(); });
-  button_sizer->SetAffirmativeButton(ok_btn);
-  vbox->Add(button_sizer, flags.Border());
-  button_sizer->Realize();
-  SetSizer(vbox);
-  wxWindow::Layout();
-  Hide();
+                   const std::string& info)
+    : wxFrame(parent, wxID_ANY, header)
+{
+    auto* vbox = new wxBoxSizer(wxVERTICAL);
+
+    auto* scroll = new InfoScrolledWindow(this, info);
+    vbox->Add(scroll, wxSizerFlags(1).Expand());
+    vbox->Add(new wxStaticLine(this, wxID_ANY), wxSizerFlags().Expand());
+
+    auto* button_sizer = new wxStdDialogButtonSizer();
+    auto* ok_btn = new wxButton(this, wxID_OK);
+    ok_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { Hide(); });
+    button_sizer->SetAffirmativeButton(ok_btn);
+    button_sizer->Realize();
+    vbox->Add(button_sizer, 0, wxALIGN_RIGHT | wxALL, 5);
+
+    SetSizer(vbox);
+    Hide();
 }
 
 HelpButton::HelpButton(wxWindow* parent, const std::string& header,

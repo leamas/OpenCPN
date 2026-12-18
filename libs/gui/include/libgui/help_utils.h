@@ -45,8 +45,8 @@ private:
 
 class InfoFrame : public wxFrame {
 public:
-  explicit InfoFrame(wxWindow* parent, const std::string& header,
-                     const std::string& info);
+  InfoFrame(wxWindow* parent, const std::string& header,
+            const std::string& info);
 };
 
 }  // namespace
