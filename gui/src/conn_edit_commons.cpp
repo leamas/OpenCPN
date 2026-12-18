@@ -484,10 +484,13 @@ class FilterConfigPanelImpl : public conn_edit::FilterConfigPanel {
           m_type(type),
           m_list(list) {
       auto radio_btn_box = new wxBoxSizer(wxHORIZONTAL);
-      m_accept_btn =
-          new wxRadioButton(parent, wxID_ANY, _("Accept only sentences"),
+      m_no_filter_btn =
+          new wxRadioButton(parent, wxID_ANY, _("No filtering"),
                             wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
+      m_accept_btn =
+          new wxRadioButton(parent, wxID_ANY, _("Accept only sentences"));
       m_ignore_btn = new wxRadioButton(parent, wxID_ANY, _("Ignore sentences"));
+      radio_btn_box->Add(m_no_filter_btn, wxSizerFlags().Border());
       radio_btn_box->Add(m_accept_btn, wxSizerFlags().Border());
       radio_btn_box->Add(m_ignore_btn, wxSizerFlags().Border());
 
@@ -514,12 +517,18 @@ class FilterConfigPanelImpl : public conn_edit::FilterConfigPanel {
                          [&](wxCommandEvent& e) { OnDirectionChange(e); });
       m_accept_btn->Bind(wxEVT_RADIOBUTTON,
                          [&](wxCommandEvent& e) { OnDirectionChange(e); });
+      m_no_filter_btn->Bind(wxEVT_RADIOBUTTON,
+                            [&](wxCommandEvent& e) { OnDirectionChange(e); });
     }
 
     void Reload() {
-      m_accept_btn->SetValue(m_type == ListType::WHITELIST);
-      m_ignore_btn->SetValue(m_type == ListType::BLACKLIST);
       auto text = StringArrayToString(m_list);
+      if (text.empty()) {
+        m_no_filter_btn->SetValue(true);
+      } else {
+        m_accept_btn->SetValue(m_type == ListType::WHITELIST);
+        m_ignore_btn->SetValue(m_type == ListType::BLACKLIST);
+      }
       text = text.empty() ? _("No sentences selected") : text;
       m_sentences_text->SetLabel(text);
       m_parent->GetGrandParent()->Layout();
@@ -549,16 +558,26 @@ in the Advanced info
     wxArrayString& m_list;
     wxRadioButton* m_accept_btn;
     wxRadioButton* m_ignore_btn;
+    wxRadioButton* m_no_filter_btn;
     wxStaticText* m_sentences_text;
     wxButton* m_edit_btn;
 
     void OnDirectionChange(wxCommandEvent& e) {
-      if (m_accept_btn->GetValue()) m_type = ListType::WHITELIST;
-      if (m_ignore_btn->GetValue()) m_type = ListType::BLACKLIST;
+
+      if (m_no_filter_btn->GetValue()) {
+        m_list.clear();
+        m_sentences_text->SetLabel("");
+      } else {
+        if (m_accept_btn->GetValue()) m_type = ListType::WHITELIST;
+        if (m_ignore_btn->GetValue()) m_type = ListType::BLACKLIST;
+        OnEdit();
+      }
       e.Skip();
     }
 
-    void OnEdit(wxCommandEvent&) {
+    void OnEdit(wxCommandEvent&) { OnEdit(); }
+
+    void OnEdit() {
       static const std::string kNothingHere = _("No sentences selected");
       if (m_sentences_text->GetLabel() == kNothingHere)
         m_sentences_text->SetLabel("");
@@ -571,6 +590,7 @@ in the Advanced info
       m_list = wxStringTokenize(text, ",");
       if (text.empty()) text = kNothingHere;
       m_sentences_text->SetLabel(text);
+      if (text == kNothingHere) m_no_filter_btn->SetValue(true);
       m_parent->Layout();
     }
   };  // FilterBox
