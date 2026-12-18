@@ -23,49 +23,52 @@
 #include <wx/statline.h>
 #include <wx/stattext.h>
 
-namespace libgui {
+namespace {
 
-class InfoScrolledWindow : public wxScrolledWindow {
+class ScrolledWindow : public wxScrolledWindow {
 public:
-    InfoScrolledWindow(wxWindow* parent, const std::string& info)
-        : wxScrolledWindow(parent, wxID_ANY,
-                           wxDefaultPosition, wxDefaultSize,
-                           wxVSCROLL | wxHSCROLL)
-    {
-        SetScrollRate(10, 10);
-        auto* sizer = new wxBoxSizer(wxVERTICAL);
+  ScrolledWindow(wxWindow* parent, const std::string& info)
+      : wxScrolledWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                         wxVSCROLL | wxHSCROLL) {
 
-        auto* text = new wxStaticText(this, wxID_ANY, info);
-        sizer->Add(text, wxSizerFlags().Expand());
-        SetSizer(sizer);
+    SetScrollRate(10, 10);
+    auto* vbox = new wxBoxSizer(wxVERTICAL);
+    vbox->Add(new wxStaticText(this, wxID_ANY, info),
+	       wxSizerFlags().Expand().Border());
+    SetSizer(vbox);
 
-        wxSize size = GetTextExtent(info);
-        size += {2 * GetCharWidth(), 2 * GetCharHeight()};
-        SetInitialSize(size);
-        Layout();
-        FitInside();
-    }
+    wxSize size = GetTextExtent(info);
+    size += {2 * GetCharWidth(), 2 * GetCharHeight()};
+    SetInitialSize(size);
+    Layout();
+    FitInside();
+  }
 };
 
+}  // anonymous namespace
+
+namespace libgui {
+
 InfoFrame::InfoFrame(wxWindow* parent, const std::string& header,
-                   const std::string& info)
-    : wxFrame(parent, wxID_ANY, header)
-{
-    auto* vbox = new wxBoxSizer(wxVERTICAL);
+                     const std::string& info)
+    : wxFrame(parent, wxID_ANY, header) {
 
-    auto* scroll = new InfoScrolledWindow(this, info);
-    vbox->Add(scroll, wxSizerFlags(1).Expand());
-    vbox->Add(new wxStaticLine(this, wxID_ANY), wxSizerFlags().Expand());
 
-    auto* button_sizer = new wxStdDialogButtonSizer();
-    auto* ok_btn = new wxButton(this, wxID_OK);
-    ok_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { Hide(); });
-    button_sizer->SetAffirmativeButton(ok_btn);
-    button_sizer->Realize();
-    vbox->Add(button_sizer, 0, wxALIGN_RIGHT | wxALL, 5);
+  auto* btn_sizer = new wxStdDialogButtonSizer();
+  auto* ok_btn = new wxButton(this, wxID_OK);
+  ok_btn->Bind(wxEVT_BUTTON, [&](wxCommandEvent&) { Hide(); });
+  btn_sizer->SetAffirmativeButton(ok_btn);
+  btn_sizer->Realize();
 
-    SetSizer(vbox);
-    Hide();
+  auto* vbox = new wxBoxSizer(wxVERTICAL);
+  vbox->Add(new ScrolledWindow(this, info), wxSizerFlags(1).Expand());
+  vbox->Add(new wxStaticLine(this, wxID_ANY), wxSizerFlags().Expand());
+  vbox->Add(btn_sizer, wxSizerFlags().Align(wxRIGHT).Expand().Border());
+
+  Bind(wxEVT_CLOSE_WINDOW, [&](wxCloseEvent&) { Hide(); });
+
+  SetSizer(vbox);
+  Hide();
 }
 
 HelpButton::HelpButton(wxWindow* parent, const std::string& header,

@@ -67,7 +67,7 @@ the Move Up button. The top source has the highest priority.
 If top position source data is not available next source is
 used.
 
-Once the position priority is set study the other priority
+Once the position priority is set review the other priority
 types. They can be adjusted individually as desired.
 
 Heading priority is not adjusted automatically when position
