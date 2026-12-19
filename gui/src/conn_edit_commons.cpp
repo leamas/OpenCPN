@@ -171,6 +171,31 @@ and 29285
 In many (most?) cases NMEA 0183 output data should be filtered
 when OpenCPN is creating these messages. )");
 
+/**
+ * Window with a horizontally scrollable wxStaticText label.
+ */
+class ScrolledLine : public wxScrolledWindow {
+public:
+  ScrolledLine(wxWindow* parent, const char* text)
+      : wxScrolledWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                         wxHSCROLL) {
+
+    SetScrollRate(10, 10);
+    auto vbox = new wxBoxSizer(wxVERTICAL);
+    m_text = new wxStaticText(this, wxID_ANY, text);
+    vbox->Add(m_text, wxSizerFlags().Border().Expand());
+    SetSizer(vbox);
+    FitInside();
+  }
+
+  void SetLabel(const std::string s) { m_text->SetLabel(s); }
+
+  std::string GetLabel() { return m_text->GetLabel().ToStdString(); }
+
+private:
+  wxStaticText* m_text;
+};
+
 class ApRepeaterDataCheckboxImpl : public conn_edit::ApRepeaterDataCheckbox {
 
   friend ApRepeaterDataCheckbox* ApRepeaterDataCheckbox::Create(
@@ -497,9 +522,7 @@ class FilterConfigPanelImpl : public conn_edit::FilterConfigPanel {
       auto setup_box = new wxBoxSizer(wxHORIZONTAL);
       auto flags1 = wxSizerFlags(1);
       auto flags0 = wxSizerFlags(0);
-      m_sentences_text =
-          new wxStaticText(parent, wxID_ANY, "", wxDefaultPosition,
-                           wxDefaultSize, wxST_ELLIPSIZE_END);
+      m_sentences_text = new ScrolledLine(parent, "");
       m_edit_btn = new wxButton(parent, wxID_ANY, "...");
       m_edit_btn->Bind(wxEVT_BUTTON, [&](wxCommandEvent& e) { OnEdit(e); });
       m_edit_btn->SetMaxSize(wxSize(parent->GetCharWidth() * 4, -1));
@@ -530,7 +553,7 @@ class FilterConfigPanelImpl : public conn_edit::FilterConfigPanel {
         m_ignore_btn->SetValue(m_type == ListType::BLACKLIST);
       }
       text = text.empty() ? _("No sentences selected") : text;
-      m_sentences_text->SetLabel(text);
+      m_sentences_text->SetLabel(text.ToStdString());
       m_parent->GetGrandParent()->Layout();
     }
 
@@ -559,7 +582,7 @@ in the Advanced info
     wxRadioButton* m_accept_btn;
     wxRadioButton* m_ignore_btn;
     wxRadioButton* m_no_filter_btn;
-    wxStaticText* m_sentences_text;
+    ScrolledLine* m_sentences_text;
     wxButton* m_edit_btn;
 
     void OnDirectionChange(wxCommandEvent& e) {
