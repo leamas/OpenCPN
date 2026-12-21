@@ -37,9 +37,6 @@ public:
 	       wxSizerFlags().Expand().Border());
     SetSizer(vbox);
 
-    wxSize size = GetTextExtent(info);
-    size += {2 * GetCharWidth(), 2 * GetCharHeight()};
-    SetInitialSize(size);
     Layout();
     FitInside();
   }
@@ -64,6 +61,10 @@ InfoFrame::InfoFrame(wxWindow* parent, const std::string& header,
   vbox->Add(new ScrolledWindow(this, info), wxSizerFlags(1).Expand());
   vbox->Add(new wxStaticLine(this, wxID_ANY), wxSizerFlags().Expand());
   vbox->Add(btn_sizer, wxSizerFlags().Align(wxRIGHT).Expand().Border());
+
+  wxSize size = GetTextExtent(info);
+  size += {4 * GetCharWidth(), 4 * GetCharHeight()};
+  SetInitialSize(size);
 
   Bind(wxEVT_CLOSE_WINDOW, [&](wxCloseEvent&) { Hide(); });
 

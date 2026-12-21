@@ -187,6 +187,7 @@ public:
     m_text = new wxStaticText(this, wxID_ANY, text);
     vbox->Add(m_text, wxSizerFlags().Border().Expand());
     SetSizer(vbox);
+    SetInitialSize({-1, 2 * GetCharHeight()});
     wxWindow::FitInside();
   }
 
