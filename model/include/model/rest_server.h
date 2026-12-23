@@ -23,8 +23,8 @@
  * REST API server
  */
 
-#ifndef RESTSERVER_H_
-#define RESTSERVER_H_
+#ifndef RestSErveR_H_
+#define RestSErveR_H_
 
 #include <atomic>
 #include <condition_variable>
@@ -39,9 +39,6 @@
 #include <wx/thread.h>  // for wxSemaphore, std::semaphore is c++20
 
 #include "observable/evtvar.h"
-#include "std_filesystem.h"
-
-#include "pugixml.hpp"
 #include "pincode.h"
 #include "route.h"
 #include "track.h"
@@ -92,7 +89,7 @@ public:
       run_pincode_dlg;
 
   /** Update Route manager after updates to underlying nav_object_database. */
-  std::function<void(void)> update_route_mgr;
+  std::function<void()> update_route_mgr;
 
   /** Run the "Accept Object" dialog, returns value from ShowModal(). */
   std::function<AcceptObjectDlgResult(const wxString& msg,
@@ -213,6 +210,8 @@ public:
  */
 class AbstractRestServer {
 public:
+  virtual ~AbstractRestServer() = default;
+
   /** Start the server thread. */
   virtual bool StartServer(const fs::path& certificate_location) = 0;
 
@@ -230,7 +229,7 @@ public:
 };
 
 /** AbstractRestServer implementation and interface to underlying IO thread. */
-class RestServer : public AbstractRestServer, public wxEvtHandler {
+class RestServer final : public AbstractRestServer, public wxEvtHandler {
   friend class RestServerObjectApp;  ///< Unit test hook
   friend class RestCheckWriteApp;    ///< Unit test hook
   friend class RestServerPingApp;    ///< Unit test hook
@@ -251,7 +250,7 @@ public:
   void UpdateReturnStatus(RestServerResult r);
 
   /** IoThread interface. */
-  RestServerResult GetReturnStatus() { return return_status; }
+  RestServerResult GetReturnStatus() const { return return_status; }
 
   /** IoThread interface. */
   void UpdateRouteMgr() const { m_dlg_ctx.update_route_mgr(); }
@@ -280,7 +279,7 @@ public:
   const std::string m_endpoint;
 
 private:
-  class IoThread {
+  class IoThread final {
   public:
     /**
      * Asynchcronous thread handling IO. Eventually driven by the mongoose main
@@ -297,7 +296,7 @@ private:
      * return_status is a critical zone guarded by return_status_cv.
      */
     IoThread(RestServer& parent, std::string ip);
-    virtual ~IoThread() = default;
+    ~IoThread() = default;
     void Run();
 
     bool IsRunning() { return run_flag > 0; }
@@ -353,4 +352,4 @@ private:
   Pincode m_pincode;
 };
 
-#endif  // guard
+#endif  // RestSErveR_H_

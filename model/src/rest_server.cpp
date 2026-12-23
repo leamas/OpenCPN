@@ -90,8 +90,7 @@ struct RestIoEvtData {
                                      const std::string& src,
                                      const std::string& gpx_data, bool _force,
                                      bool _activate) {
-    return RestIoEvtData(Cmd::Object, key, src, gpx_data, "", _force,
-                         _activate);
+    return {Cmd::Object, key, src, gpx_data, "", _force, _activate};
   }
 
   /** Create a Cmd::Ping instance: */
@@ -137,7 +136,8 @@ private:
                 std::string _id, bool _force, bool _activate);
   RestIoEvtData(Cmd c, std::string key, std::string src, std::string _payload,
                 std::string id)
-      : RestIoEvtData(c, key, src, _payload, id, false, false) {}
+      : RestIoEvtData(c, std::move(key), std::move(src), std::move(_payload),
+                      std::move(id), false, false) {}
 };
 
 /** Extract a HTTP variable from query string. */
@@ -326,7 +326,7 @@ static void HandleReverseRoute(struct mg_connection* c,
 static void fn(struct mg_connection* c, int ev, void* ev_data, void* fn_data) {
   auto parent = static_cast<RestServer*>(fn_data);
 
-  if (ev == MG_EV_ACCEPT /*&& fn_data != NULL*/) {
+  if (ev == MG_EV_ACCEPT) {
     struct mg_tls_opts opts = {0};
     opts.ca = nullptr;  //   "cert.pem"  Uncomment to enable two-way SSL
     opts.cert = parent->m_cert_file.c_str();
@@ -542,7 +542,9 @@ void RestServer::HandleServerMessage(ObservedEvt& event) {
     case ORS_CHUNK_N:
       //  Stream out to temp file
       if (!m_upload_path.empty() && m_ul_stream.is_open()) {
-        m_ul_stream.write(evt_data->payload.c_str(), evt_data->payload.size());
+        m_ul_stream.write(
+            evt_data->payload.c_str(),
+            static_cast<std::streamsize>(evt_data->payload.size()));
       }
       return;
     case ORS_CHUNK_LAST:
@@ -550,6 +552,8 @@ void RestServer::HandleServerMessage(ObservedEvt& event) {
       if (m_pin_dialog) wxQueueEvent(m_pin_dialog, new wxCloseEvent);
       if (!m_upload_path.empty() && m_ul_stream.is_open()) m_ul_stream.close();
       break;
+    default:
+      return;
   }
 
   if (!CheckApiKey(*evt_data)) {
@@ -759,7 +763,7 @@ RestIoEvtData::RestIoEvtData(Cmd c, std::string key, std::string src,
     : cmd(c),
       api_key(std::move(key)),
       source(std::move(src)),
-      id(_id),
+      id(std::move(_id)),
       force(_force),
       activate(_activate),
       payload(std::move(_payload)) {}
