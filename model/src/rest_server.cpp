@@ -26,8 +26,9 @@
 #include <mutex>
 #include <string>
 #include <utility>
-#include <vector>
 
+#include <wx/app.h>
+#include <wx/dialog.h>
 #include <wx/event.h>
 #include <wx/filename.h>
 #include <wx/log.h>
@@ -35,19 +36,18 @@
 
 #include "config.h"
 
+#include "microhttpd.h"
 #include "observable/event.h"
 
 #include "model/config_vars.h"
 #include "model/comm_navmsg_bus.h"
 #include "model/gui_events.h"
 #include "model/logger.h"
+#include "model/navobj_db.h"
 #include "model/nav_object_database.h"
 #include "model/ocpn_utils.h"
 #include "model/pincode.h"
 #include "model/rest_server.h"
-
-#include "mongoose.h"
-#include "model/navobj_db.h"
 
 /** Event from IO thread to main */
 wxDEFINE_EVENT(REST_IO_EVT, ObservedEvt);
@@ -76,6 +76,7 @@ struct RestIoEvtData {
     ReverseRoute,
     PluginMsg,
   } cmd;
+
   const std::string api_key;  ///< Rest API parameter apikey
   const std::string source;   ///< Rest API parameter source
   const std::string id;       ///< rest API parameter id for PluginMsg.
@@ -140,15 +141,6 @@ private:
                       std::move(id), false, false) {}
 };
 
-/** Extract a HTTP variable from query string. */
-static inline std::string HttpVarToString(const struct mg_str& query,
-                                          const char* var) {
-  std::string string;
-  struct mg_str mgs = mg_http_var(query, mg_str(var));
-  if (mgs.len && mgs.ptr) string = std::string(mgs.ptr, mgs.len);
-  return string;
-}
-
 static void PostEvent(RestServer* parent,
                       const std::shared_ptr<RestIoEvtData>& evt_data, int id) {
   auto evt = new ObservedEvt(REST_IO_EVT, id);
@@ -156,208 +148,6 @@ static void PostEvent(RestServer* parent,
   parent->QueueEvent(evt);
   if (!dynamic_cast<wxApp*>(wxAppConsole::GetInstance())) {
     wxTheApp->ProcessPendingEvents();
-  }
-}
-
-static void HandleRxObject(struct mg_connection* c, struct mg_http_message* hm,
-                           RestServer* parent) {
-  int MID = ORS_CHUNK_N;
-
-  std::string api_key = HttpVarToString(hm->query, "apikey");
-  std::string source = HttpVarToString(hm->query, "source");
-  std::string force = HttpVarToString(hm->query, "force");
-  std::string activate = HttpVarToString(hm->query, "activate");
-  std::string xml_content;
-  if (hm->chunk.len)
-    xml_content = std::string(hm->chunk.ptr, hm->chunk.len);
-  else {
-    MID = ORS_CHUNK_LAST;
-  }
-  mg_http_delete_chunk(c, hm);
-  parent->UpdateReturnStatus(RestServerResult::Void);
-
-  if (!source.empty()) {
-    assert(parent && "Null parent pointer");
-    auto data_ptr =
-        std::make_shared<RestIoEvtData>(RestIoEvtData::CreateCmdData(
-            api_key, source, xml_content, !force.empty(), !activate.empty()));
-    PostEvent(parent, data_ptr, MID);
-  }
-  if (MID == ORS_CHUNK_LAST) {
-    std::unique_lock<std::mutex> lock{parent->ret_mutex};
-    bool r = parent->return_status_cv.wait_for(lock, 10s, [&] {
-      return parent->GetReturnStatus() != RestServerResult::Void;
-    });
-    if (!r) wxLogWarning("Timeout waiting for REST server condition");
-    mg_http_reply(c, 200, "", "{\"result\": %d}\n", parent->GetReturnStatus());
-  }
-}
-
-static void HandlePing(struct mg_connection* c, struct mg_http_message* hm,
-                       RestServer* parent) {
-  std::string api_key = HttpVarToString(hm->query, "apikey");
-  std::string source = HttpVarToString(hm->query, "source");
-  if (!source.empty()) {
-    assert(parent && "Null parent pointer");
-    parent->UpdateReturnStatus(RestServerResult::Void);
-    auto data_ptr = std::make_shared<RestIoEvtData>(
-        RestIoEvtData::CreatePingData(api_key, source));
-    PostEvent(parent, data_ptr, ORS_CHUNK_LAST);
-    std::unique_lock<std::mutex> lock{parent->ret_mutex};
-    bool r = parent->return_status_cv.wait_for(lock, 10s, [&] {
-      return parent->GetReturnStatus() != RestServerResult::Void;
-    });
-    if (!r) wxLogWarning("Timeout waiting for REST server condition");
-  }
-  mg_http_reply(c, 200, "", "{\"result\": %d, \"version\": \"%s\"}\n",
-                parent->GetReturnStatus(), VERSION_FULL);
-}
-
-static void HandleWritable(struct mg_connection* c, struct mg_http_message* hm,
-                           RestServer* parent) {
-  std::string apikey = HttpVarToString(hm->query, "apikey");
-  std::string source = HttpVarToString(hm->query, "source");
-  std::string guid = HttpVarToString(hm->query, "guid");
-  if (!source.empty()) {
-    assert(parent && "Null parent pointer");
-    parent->UpdateReturnStatus(RestServerResult::Void);
-    auto data_ptr = std::make_shared<RestIoEvtData>(
-        RestIoEvtData::CreateChkWriteData(apikey, source, guid));
-    PostEvent(parent, data_ptr, ORS_CHUNK_LAST);
-    std::unique_lock<std::mutex> lock{parent->ret_mutex};
-    bool r = parent->return_status_cv.wait_for(lock, 10s, [&] {
-      return parent->GetReturnStatus() != RestServerResult::Void;
-    });
-    if (!r) wxLogWarning("Timeout waiting for REST server condition");
-  }
-  mg_http_reply(c, 200, "", "{\"result\": %d}\n", parent->GetReturnStatus());
-}
-
-static void HandleListRoutes(struct mg_connection* c,
-                             struct mg_http_message* hm, RestServer* parent) {
-  std::string apikey = HttpVarToString(hm->query, "apikey");
-  std::string source = HttpVarToString(hm->query, "source");
-  if (!source.empty()) {
-    assert(parent && "Null parent pointer");
-    parent->UpdateReturnStatus(RestServerResult::Void);
-    auto data_ptr = std::make_shared<RestIoEvtData>(
-        RestIoEvtData::CreateListRoutesData(apikey, source));
-    PostEvent(parent, data_ptr, ORS_CHUNK_LAST);
-    std::unique_lock<std::mutex> lock{parent->ret_mutex};
-    bool r = parent->return_status_cv.wait_for(lock, 10s, [&] {
-      return parent->GetReturnStatus() != RestServerResult::Void;
-    });
-    if (!r) wxLogWarning("Timeout waiting for REST server condition");
-  }
-  mg_http_reply(c, 200, "", parent->m_reply_body.c_str());
-}
-
-static void HandleActivateRoute(struct mg_connection* c,
-                                struct mg_http_message* hm,
-                                RestServer* parent) {
-  std::string apikey = HttpVarToString(hm->query, "apikey");
-  std::string source = HttpVarToString(hm->query, "source");
-  std::string guid = HttpVarToString(hm->query, "guid");
-  if (!source.empty()) {
-    assert(parent && "Null parent pointer");
-    parent->UpdateReturnStatus(RestServerResult::Void);
-    auto data_ptr = std::make_shared<RestIoEvtData>(
-        RestIoEvtData::CreateActivateRouteData(apikey, source, guid));
-    PostEvent(parent, data_ptr, ORS_CHUNK_LAST);
-    std::unique_lock<std::mutex> lock{parent->ret_mutex};
-    bool r = parent->return_status_cv.wait_for(lock, 10s, [&] {
-      return parent->GetReturnStatus() != RestServerResult::Void;
-    });
-    if (!r) wxLogWarning("Timeout waiting for REST server condition");
-  }
-  mg_http_reply(c, 200, "", "{\"result\": %d}\n", parent->GetReturnStatus());
-}
-
-static void HandlePluginMsg(struct mg_connection* c, struct mg_http_message* hm,
-                            RestServer* parent) {
-  std::string apikey = HttpVarToString(hm->query, "apikey");
-  std::string source = HttpVarToString(hm->query, "source");
-  std::string id = HttpVarToString(hm->query, "id");
-  std::string message = HttpVarToString(hm->query, "message");
-  int chunk_status = hm->chunk.len ? ORS_CHUNK_N : ORS_CHUNK_LAST;
-  std::string content;
-  if (hm->chunk.len) content = std::string(hm->chunk.ptr, hm->chunk.len);
-  mg_http_delete_chunk(c, hm);
-  if (!source.empty()) {
-    assert(parent && "Null parent pointer");
-    parent->UpdateReturnStatus(RestServerResult::Void);
-    auto data_ptr = std::make_shared<RestIoEvtData>(
-        RestIoEvtData::CreatePluginMsgData(apikey, source, id, content));
-    PostEvent(parent, data_ptr, chunk_status);
-    if (chunk_status == ORS_CHUNK_LAST) {
-      std::unique_lock<std::mutex> lock{parent->ret_mutex};
-      bool r = parent->return_status_cv.wait_for(lock, 10s, [&] {
-        return parent->GetReturnStatus() != RestServerResult::Void;
-      });
-      if (!r) wxLogWarning("Timeout waiting for REST server condition");
-      mg_http_reply(c, 200, "", "{\"result\": %d}\n",
-                    parent->GetReturnStatus());
-    }
-  }
-}
-
-static void HandleReverseRoute(struct mg_connection* c,
-                               struct mg_http_message* hm, RestServer* parent) {
-  std::string apikey = HttpVarToString(hm->query, "apikey");
-  std::string source = HttpVarToString(hm->query, "source");
-  std::string guid = HttpVarToString(hm->query, "guid");
-  if (!source.empty()) {
-    assert(parent && "Null parent pointer");
-    parent->UpdateReturnStatus(RestServerResult::Void);
-    auto data_ptr = std::make_shared<RestIoEvtData>(
-        RestIoEvtData::CreateReverseRouteData(apikey, source, guid));
-    PostEvent(parent, data_ptr, ORS_CHUNK_LAST);
-    std::unique_lock<std::mutex> lock{parent->ret_mutex};
-    bool r = parent->return_status_cv.wait_for(lock, 10s, [&] {
-      return parent->GetReturnStatus() != RestServerResult::Void;
-    });
-    if (!r) wxLogWarning("Timeout waiting for REST server condition");
-  }
-  mg_http_reply(c, 200, "", "{\"result\": %d}\n", parent->GetReturnStatus());
-}
-
-// We use the same event handler function for HTTP and HTTPS connections
-// fn_data is NULL for plain HTTP, and non-NULL for HTTPS
-static void fn(struct mg_connection* c, int ev, void* ev_data, void* fn_data) {
-  auto parent = static_cast<RestServer*>(fn_data);
-
-  if (ev == MG_EV_ACCEPT) {
-    struct mg_tls_opts opts = {0};
-    opts.ca = nullptr;  //   "cert.pem"  Uncomment to enable two-way SSL
-    opts.cert = parent->m_cert_file.c_str();
-    opts.certkey = parent->m_key_file.c_str();
-    opts.ciphers = nullptr;
-    mg_tls_init(c, &opts);
-  } else if (ev == MG_EV_TLS_HS) {  // Think of this as "start of session"
-    PostEvent(parent, nullptr, ORS_START_OF_SESSION);
-  } else if (ev == MG_EV_HTTP_CHUNK) {
-    auto hm = (struct mg_http_message*)ev_data;
-    if (mg_http_match_uri(hm, "/api/ping")) {
-      HandlePing(c, hm, parent);
-    } else if (mg_http_match_uri(hm, "/api/rx_object")) {
-      HandleRxObject(c, hm, parent);
-    } else if (mg_http_match_uri(hm, "/api/writable")) {
-      HandleWritable(c, hm, parent);
-    } else if (mg_http_match_uri(hm, "/api/get-version")) {
-      std::string reply(kVersionReply);
-      ocpn::replace(reply, "@version@", PACKAGE_VERSION);
-      mg_http_reply(c, 200, "", reply.c_str());
-    } else if (mg_http_match_uri(hm, "/api/list-routes")) {
-      HandleListRoutes(c, hm, parent);
-    } else if (mg_http_match_uri(hm, "/api/activate-route")) {
-      HandleActivateRoute(c, hm, parent);
-    } else if (mg_http_match_uri(hm, "/api/reverse-route")) {
-      HandleReverseRoute(c, hm, parent);
-    } else if (mg_http_match_uri(hm, "/api/plugin-msg")) {
-      HandlePluginMsg(c, hm, parent);
-    } else {
-      mg_http_reply(c, 404, "", "url: not found\n");
-    }
   }
 }
 
@@ -385,36 +175,308 @@ std::string RestResultText(RestServerResult result) {
 }
 
 //========================================================================
-/*    RestServer implementation */
+
+static std::string HttpVarToString(struct MHD_Connection* connection,
+                                   const char* var) {
+  const char* value =
+      MHD_lookup_connection_value(connection, MHD_GET_ARGUMENT_KIND, var);
+  return value ? value : "";
+}
+
+static MHD_Result DoQueueMessage(MHD_Connection* conn, int code, char* msg) {
+
+  MHD_Response* response =
+      MHD_create_response_from_buffer(strlen(msg), msg, MHD_RESPMEM_PERSISTENT);
+  MHD_Result ret = MHD_queue_response(conn, code, response);
+  MHD_destroy_response(response);
+  return ret;
+}
+
+/** Send an arbitrary status message */
+static MHD_Result QueueMessage(MHD_Connection* conn, int code, const char* fmt,
+                               ...) {
+  char buf[1024];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, ap);
+  va_end(ap);
+  return DoQueueMessage(conn, code, buf);
+}
+
+/** Send a 200  status message */
+static MHD_Result QueueMessage(MHD_Connection* conn, const char* fmt, ...) {
+  char buf[1024];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, ap);
+  va_end(ap);
+  return DoQueueMessage(conn, MHD_HTTP_OK, buf);
+}
+
+static MHD_Result HandleRxObject(MHD_Connection* connection,
+                                 RestServer* rest_server, void** req_cls,
+                                 const void* upload_data,
+                                 size_t& upload_data_size) {
+
+  assert(rest_server && "Null parent pointer");
+  if (!*req_cls) {
+    *req_cls = new std::string();
+    std::string xml_content = *static_cast<std::string*>(*req_cls);
+    auto data_ptr = std::make_shared<RestIoEvtData>(
+        RestIoEvtData::CreateCmdData("", "", xml_content, false, false));
+    PostEvent(rest_server, data_ptr, ORS_START_OF_SESSION);
+    return MHD_YES;
+  }
+  if (upload_data_size) {
+    auto* data = static_cast<std::string*>(*req_cls);
+    data->append(static_cast<const char*>(upload_data), upload_data_size);
+    upload_data_size = 0;
+    return MHD_YES;
+  }
+  rest_server->UpdateReturnStatus(RestServerResult::Void);
+  std::string source = HttpVarToString(connection, "source");
+  if (!source.empty()) {
+    std::string api_key = HttpVarToString(connection, "apikey");
+    std::string force = HttpVarToString(connection, "force");
+    std::string activate = HttpVarToString(connection, "activate");
+    std::string xml_content = *static_cast<std::string*>(*req_cls);
+    auto data_ptr = std::make_shared<RestIoEvtData>(
+        RestIoEvtData::CreateCmdData("", "", xml_content, false, false));
+    PostEvent(rest_server, data_ptr, ORS_CHUNK_N);
+    data_ptr = std::make_shared<RestIoEvtData>(RestIoEvtData::CreateCmdData(
+        api_key, source, "", !force.empty(), !activate.empty()));
+    rest_server->UpdateReturnStatus(RestServerResult::Void);
+    PostEvent(rest_server, data_ptr, ORS_CHUNK_LAST);
+    std::unique_lock<std::mutex> lock{rest_server->ret_mutex};
+    bool r = rest_server->return_status_cv.wait_for(lock, 10s, [&] {
+      return rest_server->GetReturnStatus() != RestServerResult::Void;
+    });
+    if (!r) wxLogWarning("Timeout waiting for REST server condition");
+    QueueMessage(connection, "{\"result\": %d}\n",
+                 rest_server->GetReturnStatus());
+  }
+  delete static_cast<std::string*>(*req_cls);
+  *req_cls = nullptr;
+  return MHD_YES;
+}
+
+static MHD_Result HandleReverseRoute(MHD_Connection* connection,
+                                     RestServer* parent) {
+  std::string apikey = HttpVarToString(connection, "apikey");
+  std::string source = HttpVarToString(connection, "source");
+  std::string guid = HttpVarToString(connection, "guid");
+  if (!source.empty()) {
+    assert(parent && "Null parent pointer");
+    parent->UpdateReturnStatus(RestServerResult::Void);
+    auto data_ptr = std::make_shared<RestIoEvtData>(
+        RestIoEvtData::CreateReverseRouteData(apikey, source, guid));
+    PostEvent(parent, data_ptr, ORS_CHUNK_LAST);
+    std::unique_lock<std::mutex> lock{parent->ret_mutex};
+    bool r = parent->return_status_cv.wait_for(lock, 10s, [&] {
+      return parent->GetReturnStatus() != RestServerResult::Void;
+    });
+    if (!r) wxLogWarning("Timeout waiting for REST server condition");
+  }
+  return QueueMessage(connection, "{\"result\": %d}\n",
+                      parent->GetReturnStatus());
+}
+
+static MHD_Result HandlePing(MHD_Connection* connection, RestServer* parent) {
+  std::string api_key = HttpVarToString(connection, "apikey");
+  std::string source = HttpVarToString(connection, "source");
+  if (!source.empty()) {
+    assert(parent && "Null parent pointer");
+    parent->UpdateReturnStatus(RestServerResult::Void);
+    auto data_ptr = std::make_shared<RestIoEvtData>(
+        RestIoEvtData::CreatePingData(api_key, source));
+    PostEvent(parent, data_ptr, ORS_CHUNK_LAST);
+    std::unique_lock<std::mutex> lock{parent->ret_mutex};
+    bool r = parent->return_status_cv.wait_for(lock, 10s, [&] {
+      return parent->GetReturnStatus() != RestServerResult::Void;
+    });
+    if (!r) wxLogWarning("Timeout waiting for REST server condition");
+  }
+  return QueueMessage(connection, "{\"result\": %d, \"version\": \"%s\"}\n",
+                      static_cast<int>(parent->GetReturnStatus()),
+                      VERSION_FULL);
+}
+
+static MHD_Result HandleWritable(MHD_Connection* connection,
+                                 RestServer* parent) {
+  std::string apikey = HttpVarToString(connection, "apikey");
+  std::string source = HttpVarToString(connection, "source");
+  std::string guid = HttpVarToString(connection, "guid");
+  if (!source.empty()) {
+    assert(parent && "Null parent pointer");
+    parent->UpdateReturnStatus(RestServerResult::Void);
+    auto data_ptr = std::make_shared<RestIoEvtData>(
+        RestIoEvtData::CreateChkWriteData(apikey, source, guid));
+    PostEvent(parent, data_ptr, ORS_CHUNK_LAST);
+    std::unique_lock<std::mutex> lock{parent->ret_mutex};
+    bool r = parent->return_status_cv.wait_for(lock, 10s, [&] {
+      return parent->GetReturnStatus() != RestServerResult::Void;
+    });
+    if (!r) wxLogWarning("Timeout waiting for REST server condition");
+  }
+  return QueueMessage(connection, "{\"result\": %d}\n",
+                      parent->GetReturnStatus());
+}
+static MHD_Result HandleListRoutes(MHD_Connection* connection,
+                                   RestServer* parent) {
+  std::string apikey = HttpVarToString(connection, "apikey");
+  std::string source = HttpVarToString(connection, "source");
+  if (!source.empty()) {
+    assert(parent && "Null parent pointer");
+    parent->UpdateReturnStatus(RestServerResult::Void);
+    auto data_ptr = std::make_shared<RestIoEvtData>(
+        RestIoEvtData::CreateListRoutesData(apikey, source));
+    PostEvent(parent, data_ptr, ORS_CHUNK_LAST);
+    std::unique_lock<std::mutex> lock{parent->ret_mutex};
+    bool r = parent->return_status_cv.wait_for(lock, 10s, [&] {
+      return parent->GetReturnStatus() != RestServerResult::Void;
+    });
+    if (!r) wxLogWarning("Timeout waiting for REST server condition");
+  }
+  return QueueMessage(connection, parent->m_reply_body.c_str());
+}
+
+static MHD_Result HandleActivateRoute(MHD_Connection* connection,
+                                      RestServer* parent) {
+  std::string apikey = HttpVarToString(connection, "apikey");
+  std::string source = HttpVarToString(connection, "source");
+  std::string guid = HttpVarToString(connection, "guid");
+  if (!source.empty()) {
+    assert(parent && "Null parent pointer");
+    parent->UpdateReturnStatus(RestServerResult::Void);
+    auto data_ptr = std::make_shared<RestIoEvtData>(
+        RestIoEvtData::CreateActivateRouteData(apikey, source, guid));
+    PostEvent(parent, data_ptr, ORS_CHUNK_LAST);
+    std::unique_lock<std::mutex> lock{parent->ret_mutex};
+    bool r = parent->return_status_cv.wait_for(lock, 10s, [&] {
+      return parent->GetReturnStatus() != RestServerResult::Void;
+    });
+    if (!r) wxLogWarning("Timeout waiting for REST server condition");
+  }
+  return QueueMessage(connection, "{\"result\": %d}\n",
+                      parent->GetReturnStatus());
+}
+static MHD_Result HandlePluginMsg(MHD_Connection* connection,
+                                  RestServer* rest_server, void** req_cls,
+                                  const void* upload_data,
+                                  size_t& upload_size) {
+
+  assert(rest_server && "Null parent pointer");
+  if (!*req_cls) {
+    *req_cls = new std::string();
+    auto data_ptr = std::make_shared<RestIoEvtData>(
+        RestIoEvtData::CreatePluginMsgData("", "", "", ""));
+    PostEvent(rest_server, data_ptr, ORS_START_OF_SESSION);
+    return MHD_YES;
+  }
+  if (upload_size) {
+    auto* data = static_cast<std::string*>(*req_cls);
+    data->append(static_cast<const char*>(upload_data), upload_size);
+    upload_size = 0;
+    return MHD_YES;
+  }
+  std::string source = HttpVarToString(connection, "source");
+  if (!source.empty()) {
+    std::string apikey = HttpVarToString(connection, "apikey");
+    std::string id = HttpVarToString(connection, "id");
+    std::string message = HttpVarToString(connection, "message");
+    auto* data = static_cast<std::string*>(*req_cls);  // FIXME internal error
+    auto data_ptr = std::make_shared<RestIoEvtData>(
+        RestIoEvtData::CreatePluginMsgData("", "", "", *data));
+    PostEvent(rest_server, data_ptr, ORS_CHUNK_N);
+    data_ptr = std::make_shared<RestIoEvtData>(
+        RestIoEvtData::CreatePluginMsgData(apikey, source, id, ""));
+    rest_server->UpdateReturnStatus(RestServerResult::Void);
+    PostEvent(rest_server, data_ptr, ORS_CHUNK_LAST);
+    std::unique_lock<std::mutex> lock{rest_server->ret_mutex};
+    bool r = rest_server->return_status_cv.wait_for(lock, 10s, [&] {
+      return rest_server->GetReturnStatus() != RestServerResult::Void;
+    });
+    if (!r) wxLogWarning("Timeout waiting for REST server condition");
+    QueueMessage(connection, "{\"result\": %d}\n",
+                 rest_server->GetReturnStatus());
+  }
+  delete static_cast<std::string*>(*req_cls);
+  *req_cls = nullptr;
+  return MHD_YES;
+}
+
+enum MHD_Result AnswerToConnection(void* cls, struct MHD_Connection* connection,
+                                   const char* url, const char* method,
+                                   const char* /* version */,
+                                   const char* upload_data,
+                                   size_t* upload_data_size, void** req_cls) {
+  auto* rest_server = static_cast<RestServer*>(cls);
+  std::string uc_method(method);
+  std::transform(uc_method.begin(), uc_method.end(), uc_method.begin(),
+                 ::toupper);
+
+  const std::string kGet = "GET";
+  const std::string kPost = "POST";
+  if (std::string("/api/ping") == url && uc_method == kGet)
+    return HandlePing(connection, rest_server);
+  if (std::string("/api/writable") == url && uc_method == kGet)
+    return HandleWritable(connection, rest_server);
+  if (std::string("/api/get-version") == url && uc_method == kGet) {
+    std::string reply(kVersionReply);
+    ocpn::replace(reply, "@version@", PACKAGE_VERSION);
+    return QueueMessage(connection, reply.c_str());
+  }
+  if (std::string("/api/reverse-route") == url && uc_method == kGet)
+    return HandleReverseRoute(connection, rest_server);
+  if (std::string("/api/list-routes") == url && uc_method == kGet)
+    return HandleListRoutes(connection, rest_server);
+  if (std::string("/api/activate-route") == url && uc_method == kGet)
+    return HandleActivateRoute(connection, rest_server);
+  if (std::string("/api/plugin-msg") == url && uc_method == kPost) {
+    return HandlePluginMsg(connection, rest_server, req_cls, upload_data,
+                           *upload_data_size);
+  }
+  if (std::string("/api/rx_object") == url && uc_method == kPost) {
+    return HandleRxObject(connection, rest_server, req_cls, upload_data,
+                          *upload_data_size);
+  }
+  QueueMessage(connection, MHD_HTTP_NOT_FOUND,
+               "<html><body> Unknown  method %s on endpoint: %s </body></html>",
+               method, url);
+  return MHD_YES;
+};
 
 RestServer::IoThread::IoThread(RestServer& parent, std::string ip)
     : run_flag(-1), m_parent(parent), m_server_ip(std::move(ip)) {}
 
 void RestServer::IoThread::Run() {
   run_flag = 1;
-  struct mg_mgr mgr = {0};  // Event manager
-  mg_log_set(MG_LL_DEBUG);  // Set log level
-  mg_mgr_init(&mgr);        // Initialise event manager
 
   // Create HTTPS listener
   MESSAGE_LOG << "Listening on " << m_server_ip << "\n";
-  mg_http_listen(&mgr, m_server_ip.c_str(), fn, &m_parent);
 
-  while (run_flag > 0) mg_mgr_poll(&mgr, 200);  // Infinite event loop
-  mg_mgr_free(&mgr);
-  run_flag = -1;
-  m_parent.m_exit_sem.Post();
-}
-
-void RestServer::IoThread::Stop() { run_flag = 0; }
-
-bool RestServer::IoThread::WaitUntilStopped() {
-  auto r = m_parent.m_exit_sem.WaitTimeout(10000);
-  if (r != wxSEMA_NO_ERROR) {
-    WARNING_LOG << "Semaphore error: " << r;
+  int port = -1;
+  int colon_pos = m_server_ip.rfind(':');
+  std::string port_string(m_server_ip.substr(colon_pos + 1));
+  try {
+    port = std::stoi(port_string);
+  } catch (std::logic_error&) {
   }
-  return r == wxSEMA_NO_ERROR;
+  if (port != -1) {
+    m_daemon = MHD_start_daemon(  // clang-format off
+        MHD_USE_INTERNAL_POLLING_THREAD | MHD_USE_SSL, port,
+        nullptr, nullptr,
+        &AnswerToConnection, &m_parent,
+        MHD_OPTION_HTTPS_MEM_KEY, m_parent.m_key.c_str(),
+        MHD_OPTION_HTTPS_MEM_CERT, m_parent.m_cert.c_str(),
+        MHD_OPTION_END);  // clang-format on
+  }
+  if (!m_daemon) std::cerr << "Cannot start httpd daemon\n";  // FIXME (leamas)
 }
+
+void RestServer::IoThread::Stop() { MHD_stop_daemon(m_daemon); }
+
+bool RestServer::IoThread::WaitUntilStopped() { return true; }
 
 RestServer::Apikeys RestServer::Apikeys::Parse(const std::string& s) {
   Apikeys apikeys;
@@ -444,8 +506,7 @@ void RestServer::UpdateReturnStatus(RestServerResult result) {
 }
 
 RestServer::RestServer(RestServerDlgCtx ctx, RouteCtx route_ctx, bool& portable)
-    : m_exit_sem(0, 1),
-      m_endpoint(portable ? kHttpsPortableAddr : kHttpsAddr),
+    : m_endpoint(portable ? kHttpsPortableAddr : kHttpsAddr),
       m_dlg_ctx(std::move(ctx)),
       m_route_ctx(std::move(route_ctx)),
       return_status(RestServerResult::Void),
@@ -458,11 +519,19 @@ RestServer::RestServer(RestServerDlgCtx ctx, RouteCtx route_ctx, bool& portable)
 }
 
 RestServer::~RestServer() { StopServer(); }
-
 bool RestServer::StartServer(const fs::path& certificate_location) {
   m_certificate_directory = certificate_location.string();
-  m_cert_file = (certificate_location / "cert.pem").string();
-  m_key_file = (certificate_location / "key.pem").string();
+  auto cert_file = (certificate_location / "cert.pem");
+  auto key_file = (certificate_location / "key.pem");
+
+  std::stringstream ss;
+  std::ifstream cert(cert_file);
+  ss << cert.rdbuf();
+  m_cert = ss.str();
+  ss.clear();
+  std::ifstream key(key_file);
+  ss << key.rdbuf();
+  m_key = ss.str();
 
   // Load persistent config info and  kick off the  Server thread
   LoadConfig();
