@@ -38,6 +38,8 @@
 #include <wx/string.h>
 #include <wx/thread.h>  // for wxSemaphore, std::semaphore is c++20
 
+#include "microhttpd.h"
+
 #include "observable/evtvar.h"
 #include "pincode.h"
 #include "route.h"
@@ -256,10 +258,10 @@ public:
   void UpdateRouteMgr() const { m_dlg_ctx.update_route_mgr(); }
 
   /** Semi-static storage used by IoThread C code. */
-  std::string m_cert_file;
+  std::string m_cert;
 
   /** Semi-static storage used by IoThread C code. */
-  std::string m_key_file;
+  std::string m_key;
 
   /** IoThread interface: body of return message, if any. */
   std::string m_reply_body;
@@ -269,12 +271,6 @@ public:
 
   /** IoThread interface: Guards return_status */
   std::condition_variable return_status_cv;
-
-  /**
-   * IoThread interface: Binary exit synchronization, released when
-   * io thread exits. std::semaphore is C++20, hence wxSemaphore.
-   */
-  wxSemaphore m_exit_sem;
 
   const std::string m_endpoint;
 
@@ -299,7 +295,7 @@ private:
     ~IoThread() = default;
     void Run();
 
-    bool IsRunning() { return run_flag > 0; }
+    bool IsRunning() { return m_run_flag > 0; }
 
     /** Request thread to stop asap. */
     void Stop();
@@ -309,9 +305,10 @@ private:
 
   private:
     /** 1 -> running, 0 -> stop requested, -1 -> stopped. */
-    std::atomic_int run_flag;
+    std::atomic_int m_run_flag;
     RestServer& m_parent;
     std::string m_server_ip;
+    struct MHD_Daemon* m_daemon;
   };
 
   /**
