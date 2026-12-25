@@ -38,6 +38,8 @@
 #include <wx/string.h>
 #include <wx/thread.h>  // for wxSemaphore, std::semaphore is c++20
 
+#include "microhttpd.h"
+
 #include "observable/evtvar.h"
 #include "pincode.h"
 #include "route.h"
@@ -270,12 +272,6 @@ public:
   /** IoThread interface: Guards return_status */
   std::condition_variable return_status_cv;
 
-  /**
-   * IoThread interface: Binary exit synchronization, released when
-   * io thread exits. std::semaphore is C++20, hence wxSemaphore.
-   */
-  wxSemaphore m_exit_sem;
-
   const std::string m_endpoint;
 
 private:
@@ -312,6 +308,7 @@ private:
     std::atomic_int run_flag;
     RestServer& m_parent;
     std::string m_server_ip;
+    struct MHD_Daemon* m_daemon;
   };
 
   /**

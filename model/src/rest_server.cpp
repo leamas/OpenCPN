@@ -35,6 +35,8 @@
 
 #include "config.h"
 
+#include "microhttpd.h"
+// #include "mongoose.h"
 #include "observable/event.h"
 
 #include "model/config_vars.h"
@@ -46,7 +48,6 @@
 #include "model/pincode.h"
 #include "model/rest_server.h"
 
-#include "mongoose.h"
 #include "model/navobj_db.h"
 
 /** Event from IO thread to main */
@@ -140,14 +141,14 @@ private:
                       std::move(id), false, false) {}
 };
 
-/** Extract a HTTP variable from query string. */
-static inline std::string HttpVarToString(const struct mg_str& query,
-                                          const char* var) {
-  std::string string;
-  struct mg_str mgs = mg_http_var(query, mg_str(var));
-  if (mgs.len && mgs.ptr) string = std::string(mgs.ptr, mgs.len);
-  return string;
-}
+///** Extract a HTTP variable from query string. */
+// static inline std::string HttpVarToString(const struct mg_str& query,
+//                                           const char* var) {
+//   std::string string;
+//   struct mg_str mgs = mg_http_var(query, mg_str(var));
+//   if (mgs.len && mgs.ptr) string = std::string(mgs.ptr, mgs.len);
+//   return string;
+// }
 
 static void PostEvent(RestServer* parent,
                       const std::shared_ptr<RestIoEvtData>& evt_data, int id) {
@@ -158,7 +159,7 @@ static void PostEvent(RestServer* parent,
     wxTheApp->ProcessPendingEvents();
   }
 }
-
+#if 0
 static void HandleRxObject(struct mg_connection* c, struct mg_http_message* hm,
                            RestServer* parent) {
   int MID = ORS_CHUNK_N;
@@ -321,6 +322,7 @@ static void HandleReverseRoute(struct mg_connection* c,
   mg_http_reply(c, 200, "", "{\"result\": %d}\n", parent->GetReturnStatus());
 }
 
+#if 0
 // We use the same event handler function for HTTP and HTTPS connections
 // fn_data is NULL for plain HTTP, and non-NULL for HTTPS
 static void fn(struct mg_connection* c, int ev, void* ev_data, void* fn_data) {
@@ -360,7 +362,7 @@ static void fn(struct mg_connection* c, int ev, void* ev_data, void* fn_data) {
     }
   }
 }
-
+#endif
 std::string RestResultText(RestServerResult result) {
   wxString s;
   switch (result) {
@@ -384,37 +386,51 @@ std::string RestResultText(RestServerResult result) {
   return s.ToStdString();
 }
 
+#endif
+
 //========================================================================
 /*    RestServer implementation */
+enum MHD_Result AnswerToConnection(void* cls, struct MHD_Connection* connection,
+                                   const char* url, const char* method,
+                                   const char* version, const char* upload_data,
+                                   size_t* upload_data_size, void** req_cls) {
+  const char* page = "<html><body>Hello, browser!</body></html>";
+  struct MHD_Response* response;
+  enum MHD_Result ret;
+
+  response = MHD_create_response_from_buffer(strlen(page), (void*)page,
+                                             MHD_RESPMEM_PERSISTENT);
+  ret = MHD_queue_response(connection, MHD_HTTP_OK, response);
+  MHD_destroy_response(response);
+
+  return ret;
+};
 
 RestServer::IoThread::IoThread(RestServer& parent, std::string ip)
     : run_flag(-1), m_parent(parent), m_server_ip(std::move(ip)) {}
 
 void RestServer::IoThread::Run() {
   run_flag = 1;
-  struct mg_mgr mgr = {0};  // Event manager
-  mg_log_set(MG_LL_DEBUG);  // Set log level
-  mg_mgr_init(&mgr);        // Initialise event manager
 
   // Create HTTPS listener
   MESSAGE_LOG << "Listening on " << m_server_ip << "\n";
-  mg_http_listen(&mgr, m_server_ip.c_str(), fn, &m_parent);
 
-  while (run_flag > 0) mg_mgr_poll(&mgr, 200);  // Infinite event loop
-  mg_mgr_free(&mgr);
-  run_flag = -1;
-  m_parent.m_exit_sem.Post();
-}
-
-void RestServer::IoThread::Stop() { run_flag = 0; }
-
-bool RestServer::IoThread::WaitUntilStopped() {
-  auto r = m_parent.m_exit_sem.WaitTimeout(10000);
-  if (r != wxSEMA_NO_ERROR) {
-    WARNING_LOG << "Semaphore error: " << r;
+  int port = -1;
+  int colon_pos = m_server_ip.rfind(':');
+  std::string port_string(m_server_ip.substr(colon_pos + 1));
+  try {
+    port = std::stoi(port_string);
+  } catch (std::logic_error& e) {
   }
-  return r == wxSEMA_NO_ERROR;
+  if (port != -1)
+    m_daemon =
+        MHD_start_daemon(MHD_USE_INTERNAL_POLLING_THREAD, port, NULL, NULL,
+                         &AnswerToConnection, &m_parent, MHD_OPTION_END);
 }
+
+void RestServer::IoThread::Stop() { MHD_stop_daemon(m_daemon); }
+
+bool RestServer::IoThread::WaitUntilStopped() { return true; }
 
 RestServer::Apikeys RestServer::Apikeys::Parse(const std::string& s) {
   Apikeys apikeys;
@@ -444,8 +460,7 @@ void RestServer::UpdateReturnStatus(RestServerResult result) {
 }
 
 RestServer::RestServer(RestServerDlgCtx ctx, RouteCtx route_ctx, bool& portable)
-    : m_exit_sem(0, 1),
-      m_endpoint(portable ? kHttpsPortableAddr : kHttpsAddr),
+    : m_endpoint(portable ? kHttpsPortableAddr : kHttpsAddr),
       m_dlg_ctx(std::move(ctx)),
       m_route_ctx(std::move(route_ctx)),
       return_status(RestServerResult::Void),
@@ -458,7 +473,6 @@ RestServer::RestServer(RestServerDlgCtx ctx, RouteCtx route_ctx, bool& portable)
 }
 
 RestServer::~RestServer() { StopServer(); }
-
 bool RestServer::StartServer(const fs::path& certificate_location) {
   m_certificate_directory = certificate_location.string();
   m_cert_file = (certificate_location / "cert.pem").string();
