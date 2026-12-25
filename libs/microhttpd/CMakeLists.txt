@@ -1,0 +1,75 @@
+# ~~~
+# Add linkage to the GNU microhttpd library
+#
+# Requires that the package is installed in system locations found by
+# cmake. This is done using system package managers in Linux, vcpkg
+# on Windows, Homebrew on MacOS and
+# https://android.googlesource.com/platform/external/libmicrohttpd/
+# on Android.
+#
+# Exports: ocpn::microhttpd transitive link target
+#
+# License:      GPLv3+
+# Copyright (c) 2023 Alec Leamas
+# ~~~
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+cmake_minimum_required(VERSION 3.10.0)
+
+if (TARGET ocpn::microhttpd)
+  return ()
+endif ()
+
+include(ExternalProject)
+
+add_library(_MICROHTTPD_IF INTERFACE)
+add_library(ocpn::microhttpd ALIAS _MICROHTTPD_IF)
+
+find_path(_MICROHTTPD_HDRS microhttpd.h)
+find_library(_MICROHTTPD_LIB microhttpd)
+
+if (_MICROHTTPD_HDRS AND _MICROHTTPD_LIB)
+  target_link_libraries(_MICROHTTPD_IF INTERFACE ${_MICROHTTPD_LIB})
+  target_include_directories(_MICROHTTPD_IF INTERFACE ${_MICROHTTPD_HDRS})
+  return ()
+endif ()
+
+set(src_url
+    "https://ftp.gnu.org/gnu/libmicrohttpd/libmicrohttpd-1.0.11.tar.gz")
+set(url_hash "MD5=bd811a87d8435f92d54306a78323a248")
+
+set(MICROHTTPD_INSTALL_DIR "${CMAKE_BINARY_DIR}/externals/microhttpd")
+string(CONCAT MICROHTTPD_LIBRARY
+    "${MICROHTTPD_INSTALL_DIR}/lib/${CMAKE_SHARED_LIBRARY_PREFIX}microhttpd"
+    "${CMAKE_SHARED_LIBRARY_SUFFIX}"
+)
+
+ExternalProject_Add(microhttpd_external
+    URL                 "${src_url}"
+    URL_HASH            "${url_hash}"
+    DOWNLOAD_NO_PROGRESS TRUE
+    PREFIX              "${CMAKE_BINARY_DIR}/externals/microhttpd_build"
+    INSTALL_DIR         "${MICROHTTPD_INSTALL_DIR}"
+    CONFIGURE_COMMAND
+        <SOURCE_DIR>/configure
+        --prefix=<INSTALL_DIR>
+        --enable-shared
+        --disable-static
+	--disable-doc
+	--disable-examples
+	--disable-tools
+    BUILD_COMMAND make
+    INSTALL_COMMAND make install
+    BUILD_BYPRODUCTS "${MICROHTTPD_LIBRARY}"
+)
+
+# Ensure the external project is built before linking.
+add_dependencies(_MICROHTTPD_IF microhttpd_external)
+
+target_include_directories(_MICROHTTPD_IF SYSTEM INTERFACE
+    "${MICROHTTPD_INSTALL_DIR}/include"
+)
+target_link_libraries(_MICROHTTPD_IF INTERFACE "${MICROHTTPD_LIBRARY}")

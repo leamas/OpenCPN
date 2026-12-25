@@ -60,6 +60,8 @@ if errorlevel 1 (
   echo Appending %wxWidgets_LIB_DIR% to PATH
 )
 
+echo "Installing libmicrohttpd"
+vcpkg install libmicrohttpd
 
 if exist build (rmdir /s /q build)
 mkdir build && cd build
