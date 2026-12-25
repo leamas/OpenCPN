@@ -2033,6 +2033,7 @@ add_subdirectory(libs/mdns)
 
 set(MSVC_INCLUDE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cache/buildwin/include)
 add_subdirectory(libs/mongoose)
+add_subdirectory(libs/microhttpd)
 
 add_subdirectory(libs/N2KParser)
 add_subdirectory(libs/nmea0183)
