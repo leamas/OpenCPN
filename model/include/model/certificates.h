@@ -24,6 +24,6 @@
 #ifndef _CERTIFICATES_H_
 #define _CERTIFICATES_H_
 
-int make_certificate(std::string ip_v4, std::string destination_dir);
+int make_certificate(const std::string& ip_v4, std::string destination_dir);
 
 #endif
