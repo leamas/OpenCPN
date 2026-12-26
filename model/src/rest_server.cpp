@@ -390,6 +390,13 @@ std::string RestResultText(RestServerResult result) {
 
 //========================================================================
 /*    RestServer implementation */
+
+enum MHD_Result print_out_key(void* cls, enum MHD_ValueKind kind,
+                              const char* key, const char* value) {
+  printf("print var: %s: %s\n", key, value);
+  return MHD_YES;
+}
+
 enum MHD_Result AnswerToConnection(void* cls, struct MHD_Connection* connection,
                                    const char* url, const char* method,
                                    const char* version, const char* upload_data,
@@ -400,6 +407,17 @@ enum MHD_Result AnswerToConnection(void* cls, struct MHD_Connection* connection,
 
   response = MHD_create_response_from_buffer(strlen(page), (void*)page,
                                              MHD_RESPMEM_PERSISTENT);
+  MHD_get_connection_values(connection, MHD_GET_ARGUMENT_KIND, &print_out_key,
+                            NULL);
+  std::cout << "url: " << url << ", method: " << method << "\n";
+
+  const char* value =
+      MHD_lookup_connection_value(connection, MHD_GET_ARGUMENT_KIND, "foo");
+  std::cout << "Foo: " << (value ? value : "(null)") << "\n";
+
+  auto* rest_server = static_cast<RestServer*>(*req_cls);
+  rest_server->PrintHello();
+
   ret = MHD_queue_response(connection, MHD_HTTP_OK, response);
   MHD_destroy_response(response);
 

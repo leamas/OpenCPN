@@ -274,6 +274,8 @@ public:
 
   const std::string m_endpoint;
 
+  void PrintHello() { std::cout << "Hello World!\n"; }
+
 private:
   class IoThread final {
   public:
