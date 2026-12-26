@@ -391,6 +391,49 @@ std::string RestResultText(RestServerResult result) {
 //========================================================================
 /*    RestServer implementation */
 
+static size_t get_file_size(const char* filename) {
+  FILE* fp;
+
+  fp = fopen(filename, "rb");
+  if (fp) {
+    long size;
+
+    if ((0 != fseek(fp, 0, SEEK_END)) || (-1 == (size = ftell(fp)))) size = 0;
+
+    fclose(fp);
+
+    return (size_t)size;
+  } else
+    return 0;
+}
+
+static char* load_file(const char* filename) {
+  FILE* fp;
+  char* buffer;
+  size_t size;
+
+  size = get_file_size(filename);
+  if (0 == size) return NULL;
+
+  fp = fopen(filename, "rb");
+  if (!fp) return NULL;
+
+  buffer = static_cast<char*>(malloc(size + 1));
+  if (!buffer) {
+    fclose(fp);
+    return NULL;
+  }
+  buffer[size] = '\0';
+
+  if (size != fread(buffer, 1, size, fp)) {
+    free(buffer);
+    buffer = NULL;
+  }
+
+  fclose(fp);
+  return buffer;
+}
+
 enum MHD_Result print_out_key(void* cls, enum MHD_ValueKind kind,
                               const char* key, const char* value) {
   printf("print var: %s: %s\n", key, value);
@@ -430,6 +473,16 @@ RestServer::IoThread::IoThread(RestServer& parent, std::string ip)
 void RestServer::IoThread::Run() {
   run_flag = 1;
 
+  char* key_pem;
+  char* cert_pem;
+
+  key_pem = load_file(m_parent.m_key_file.c_str());
+  cert_pem = load_file(m_parent.m_cert_file.c_str());
+  if ((key_pem == NULL) || (cert_pem == NULL)) {
+    printf("The key/certificate files could not be read.\n");
+    return;
+  }
+
   // Create HTTPS listener
   MESSAGE_LOG << "Listening on " << m_server_ip << "\n";
 
@@ -441,9 +494,10 @@ void RestServer::IoThread::Run() {
   } catch (std::logic_error& e) {
   }
   if (port != -1)
-    m_daemon =
-        MHD_start_daemon(MHD_USE_INTERNAL_POLLING_THREAD, port, NULL, NULL,
-                         &AnswerToConnection, &m_parent, MHD_OPTION_END);
+    m_daemon = MHD_start_daemon(
+        MHD_USE_INTERNAL_POLLING_THREAD, port, NULL, NULL, &AnswerToConnection,
+        &m_parent, MHD_OPTION_HTTPS_MEM_KEY, key_pem, MHD_OPTION_HTTPS_MEM_CERT,
+        cert_pem, MHD_OPTION_END);
 }
 
 void RestServer::IoThread::Stop() { MHD_stop_daemon(m_daemon); }
