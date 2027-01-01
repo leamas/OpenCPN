@@ -207,7 +207,7 @@ protected:
          << " \"https://localhost:8443/api/plugin-msg?source=1.2.3.4&apikey="
          << key << "&id=msg1" << "\"";
       system(CmdString(ss.str()).c_str());
-      std::this_thread::sleep_for(100ms);
+      std::this_thread::sleep_for(50ms);
       ProcessPendingEvents();
       EXPECT_EQ(s_result, "msg1");
       EXPECT_EQ(s_result2, "foobar");
@@ -230,7 +230,7 @@ protected:
          << key << "&id=msg1" << "\"";
       auto foo = ss.str();
       system(CmdString(ss.str()).c_str());
-      std::this_thread::sleep_for(100ms);
+      std::this_thread::sleep_for(50ms);
       ProcessPendingEvents();
       EXPECT_EQ(s_result, "foobar");
     }
