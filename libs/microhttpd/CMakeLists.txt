@@ -47,6 +47,11 @@ string(CONCAT MICROHTTPD_LIBRARY
     "${CMAKE_STATIC_LIBRARY_SUFFIX}"
 )
 
+set(MICROHTTPD_ARCH_FLAGS "")
+foreach(arch IN LISTS CMAKE_OSX_ARCHITECTURES)
+    string(APPEND MICROHTTPD_ARCH_FLAGS " -arch ${arch}")
+endforeach()
+
 ExternalProject_Add(microhttpd_external
     URL                 "${src_url}"
     URL_HASH            "${url_hash}"
@@ -54,6 +59,10 @@ ExternalProject_Add(microhttpd_external
     PREFIX              "${CMAKE_BINARY_DIR}/externals/microhttpd_build"
     INSTALL_DIR         "${MICROHTTPD_INSTALL_DIR}"
     CONFIGURE_COMMAND
+         ${CMAKE_COMMAND} -E env
+         "CC=${CMAKE_C_COMPILER}"
+         "CFLAGS=${MICROHTTPD_ARCH_FLAGS}"
+         "LDFLAGS=${MICROHTTPD_ARCH_FLAGS}"
         <SOURCE_DIR>/configure
         --prefix=<INSTALL_DIR>
         --disable-shared

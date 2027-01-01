@@ -27,7 +27,7 @@ brew install gettext
 brew install lame
 brew install lz4
 brew install mpg123
-brew install microhttpd
+brew install libmicrohttpd
 brew install xz
 brew install zstd
 brew install wxwidgets@3.2
