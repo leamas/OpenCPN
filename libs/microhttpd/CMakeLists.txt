@@ -43,8 +43,8 @@ set(url_hash "MD5=bd811a87d8435f92d54306a78323a248")
 
 set(MICROHTTPD_INSTALL_DIR "${CMAKE_BINARY_DIR}/externals/microhttpd")
 string(CONCAT MICROHTTPD_LIBRARY
-    "${MICROHTTPD_INSTALL_DIR}/lib/${CMAKE_SHARED_LIBRARY_PREFIX}microhttpd"
-    "${CMAKE_SHARED_LIBRARY_SUFFIX}"
+	"${MICROHTTPD_INSTALL_DIR}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}microhttpd"
+    "${CMAKE_STATIC_LIBRARY_SUFFIX}"
 )
 
 ExternalProject_Add(microhttpd_external
@@ -56,8 +56,8 @@ ExternalProject_Add(microhttpd_external
     CONFIGURE_COMMAND
         <SOURCE_DIR>/configure
         --prefix=<INSTALL_DIR>
-        --enable-shared
-        --disable-static
+        --disable-shared
+        --enable-static
 	--disable-doc
 	--disable-examples
 	--disable-tools
