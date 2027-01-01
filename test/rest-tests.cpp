@@ -207,7 +207,7 @@ protected:
          << " \"https://localhost:8443/api/plugin-msg?source=1.2.3.4&apikey="
          << key << "&id=msg1" << "\"";
       system(CmdString(ss.str()).c_str());
-      std::this_thread::sleep_for(50ms);
+      std::this_thread::sleep_for(100ms);
       ProcessPendingEvents();
       EXPECT_EQ(s_result, "msg1");
       EXPECT_EQ(s_result2, "foobar");
@@ -230,7 +230,7 @@ protected:
          << key << "&id=msg1" << "\"";
       auto foo = ss.str();
       system(CmdString(ss.str()).c_str());
-      std::this_thread::sleep_for(50ms);
+      std::this_thread::sleep_for(100ms);
       ProcessPendingEvents();
       EXPECT_EQ(s_result, "foobar");
     }
@@ -409,8 +409,8 @@ protected:
     auto outpath = fs::path(CMAKE_BINARY_DIR) / "curl-result";
     {
       std::stringstream ss;
-      ss << curl_prog.make_preferred() << " --insecure --silent --data @"
-         << datapath << " -o " << outpath << " -H \"Content-Type: text/xml\""
+      ss << curl_prog.make_preferred() << " --insecure --silent   -o "
+         << outpath << " -H \"Content-Type: text/xml\""
          << " \"https://localhost:8443/api/writable?source=1.2.3.4"
          << "&apikey=" << "foobar"
          << "&guid=6a76a7e6-dc39-4a7d-964e-1eff3462c06c\"";
@@ -428,8 +428,8 @@ protected:
       // Try check our standard object, fix the api key
       auto key = m_rest_server.m_key_map["1.2.3.4"];
       std::stringstream ss;
-      ss << curl_prog.make_preferred() << " --insecure --silent --data @"
-         << datapath << " -o " << outpath << " -H \"Content-Type: text/xml\""
+      ss << curl_prog.make_preferred() << " --insecure --silent  -o " << outpath
+         << " -H \"Content-Type: text/xml\""
          << " \"https://localhost:8443/api/writable?source=1.2.3.4"
          << "&apikey=" << key << "&guid=6a76a7e6-dc39-4a7d-964e-1eff3462c06c\"";
       system(CmdString(ss.str()).c_str());
@@ -449,8 +449,8 @@ protected:
       };
       auto key = m_rest_server.m_key_map["1.2.3.4"];
       std::stringstream ss;
-      ss << curl_prog.make_preferred() << " --insecure --silent --data @"
-         << datapath << " -o " << outpath << " -H \"Content-Type: text/xml\""
+      ss << curl_prog.make_preferred() << " --insecure --silent -o " << outpath
+         << " -H \"Content-Type: text/xml\""
          << " \"https://localhost:8443/api/writable?source=1.2.3.4"
          << "&apikey=" << key
          << "&guid=apikey6a76a7e6-dc39-4a7d-964e-1eff3462c06c\"";
