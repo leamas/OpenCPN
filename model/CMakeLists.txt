@@ -486,7 +486,6 @@ target_link_libraries(
     ocpn::libarchive
     ocpn::mdns
     ocpn::microhttpd
-    ocpn::mongoose
     ocpn::N2KParser
     ocpn::nmea0183
     ocpn::pugixml
