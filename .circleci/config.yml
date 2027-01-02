@@ -69,6 +69,7 @@ jobs:
       - image: cimg/android:2023.12-ndk
     environment:
       - OCPN_TARGET: android-armhf
+      - BUILD_ANDROID_ARMHF: indeed
     steps:
       - checkout
       - run: ci/circleci-build-android-corelib-armhf.sh

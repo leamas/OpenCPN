@@ -98,3 +98,5 @@ jobs:
 
       - name: Build
         run: cmake --build build --parallel 4
+        env:
+          BUILD_ANDROID_ARMHF:  "1"
